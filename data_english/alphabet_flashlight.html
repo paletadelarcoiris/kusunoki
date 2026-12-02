@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alphabet Flashlight</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Andika (小学校英語に適した単層 'a'・ストレートな 't' の書体) & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        :root {
+            --spot-x: 50%;
+            --spot-y: 50%;
+            --spot-radius: 130px;
+            --spot-feather: 45px;
+        }
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            background-color: #0b0f19;
+        }
+
+        /* 小学校英語で標準的な字形（a, t, g, l など）を持つAndikaフォント */
+        .alphabet-font {
+            font-family: 'Andika', sans-serif;
+        }
+
+        /* レンガ壁のリアルなCSSパターン */
+        .brick-wall {
+            background-color: #7c3626;
+            background-image: 
+                /* レンガの陰影と質感 */
+                linear-gradient(335deg, rgba(45, 15, 10, 0.45) 23px, transparent 23px),
+                linear-gradient(155deg, rgba(55, 20, 12, 0.45) 23px, transparent 23px),
+                linear-gradient(335deg, rgba(45, 15, 10, 0.45) 23px, transparent 23px),
+                linear-gradient(155deg, rgba(55, 20, 12, 0.45) 23px, transparent 23px),
+                /* レンガ色バリエーション */
+                radial-gradient(circle at 20% 30%, rgba(168, 76, 52, 0.35), transparent 60%),
+                radial-gradient(circle at 80% 70%, rgba(92, 34, 22, 0.5), transparent 65%);
+            background-size: 58px 58px;
+            background-position: 0px 2px, 4px 35px, 29px 31px, 34px 6px, 0 0, 0 0;
+            position: relative;
+        }
+
+        /* 目地（モルタル）のライン補強 */
+        .brick-mortar {
+            background-image: 
+                linear-gradient(to bottom, rgba(215, 195, 180, 0.22) 2px, transparent 2px),
+                linear-gradient(to right, rgba(215, 195, 180, 0.18) 2px, transparent 2px);
+            background-size: 58px 29px;
+        }
+
+        /* 隠されたアルファベット文字のスタイル（レンガ壁に自然に溶け込みつつ、光が当たるとくっきり見える） */
+        .hidden-letter {
+            color: #f8e5c2;
+            text-shadow: 
+                0 2px 4px rgba(30, 10, 5, 0.85),
+                0 0 18px rgba(255, 220, 140, 0.45),
+                2px 2px 0px rgba(60, 20, 10, 0.7);
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+        }
+
+        /* 答え合わせ（点灯）時の強調アニメーション */
+        .letter-revealed {
+            color: #fff3b0 !important;
+            text-shadow: 
+                0 4px 12px rgba(0, 0, 0, 0.9),
+                0 0 35px rgba(255, 215, 0, 0.9),
+                0 0 60px rgba(255, 165, 0, 0.6) !important;
+            transform: translate(-50%, -50%) scale(1.12) !important;
+        }
+
+        /* 暗闇オーバーレイ（懐中電灯のスポットライト切り抜き） */
+        #darkness-overlay {
+            background: radial-gradient(
+                circle var(--spot-radius) at var(--spot-x) var(--spot-y),
+                rgba(255, 244, 195, 0.08) 0%,
+                rgba(255, 235, 160, 0.14) calc(100% - var(--spot-feather)),
+                rgba(8, 12, 24, 0.95) calc(100% - 10px),
+                rgba(5, 8, 18, 0.985) 100%
+            );
+            transition: none;
+        }
+
+        /* ライト点灯時の暗闇解除（点灯時のみスムーズにフェードアウト） */
+        #darkness-overlay.lights-on {
+            opacity: 0.12;
+            background: radial-gradient(
+                circle 800px at 50% 30%,
+                rgba(255, 245, 200, 0.15) 0%,
+                rgba(15, 23, 42, 0.45) 100%
+            );
+            transition: opacity 0.45s ease;
+        }
+
+        /* 懐中電灯の外周リング光 */
+        #flashlight-ring {
+            position: absolute;
+            left: var(--spot-x);
+            top: var(--spot-y);
+            width: calc(var(--spot-radius) * 2);
+            height: calc(var(--spot-radius) * 2);
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            box-shadow: 
+                inset 0 0 25px rgba(255, 230, 140, 0.35),
+                0 0 20px rgba(255, 220, 120, 0.15);
+            pointer-events: none;
+            transition: width 0.2s ease, height 0.2s ease, opacity 0.3s ease;
+        }
+
+        /* 窓のほのかな灯りアニメーション */
+        @keyframes windowGlow {
+            0%, 100% { opacity: 0.75; }
+            50% { opacity: 0.95; }
+        }
+        .window-warm {
+            animation: windowGlow 4s infinite ease-in-out;
+        }
+
+        /* 葉っぱの揺れアニメーション */
+        @keyframes leafSway {
+            0%, 100% { transform: rotate(-1.5deg); }
+            50% { transform: rotate(1.5deg); }
+        }
+        .ivy-sway {
+            transform-origin: top center;
+            animation: leafSway 5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col bg-slate-950 text-white">
+
+    <!-- 上部コントロールバー（先生・児童操作用：常に暗闇の上に表示） -->
+    <header class="relative z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-700/80 px-3 py-2 sm:px-5 sm:py-2.5 shadow-xl">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            
+            <!-- Title & Subtitle -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 shadow-inner">
+                    <i class="fa-solid fa-flashlight text-lg sm:text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base md:text-lg font-bold tracking-wide text-amber-100 leading-tight">
+                        Alphabet Flashlight
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Shine the light to find the hidden letter!</p>
+                </div>
+            </div>
+
+            <!-- Control Buttons -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                
+                <!-- 1. Uppercase / Lowercase / Mix Toggle -->
+                <div class="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700" role="group" aria-label="Letter Case">
+                    <button id="btn-case-upper" onclick="setCaseMode('upper')" 
+                        class="px-2.5 py-1.5 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all bg-amber-500 text-slate-950 shadow">
+                        <span class="hidden md:inline">Uppercase </span><span class="alphabet-font font-bold">(A-Z)</span>
+                    </button>
+                    <button id="btn-case-lower" onclick="setCaseMode('lower')" 
+                        class="px-2.5 py-1.5 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white">
+                        <span class="hidden md:inline">Lowercase </span><span class="alphabet-font font-bold">(a-z)</span>
+                    </button>
+                    <button id="btn-case-mix" onclick="setCaseMode('mix')" 
+                        class="px-2.5 py-1.5 sm:px-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white" title="Randomly mix uppercase and lowercase">
+                        Mix
+                    </button>
+                </div>
+
+                <!-- 2. Spotlight Size Toggle (S / M / L) -->
+                <div class="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700" role="group" aria-label="Spotlight Size">
+                    <span class="text-[11px] text-slate-400 px-1.5 hidden md:inline">Light:</span>
+                    <button id="btn-size-small" onclick="setSpotSize('small')" 
+                        class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white" title="Small Spotlight">
+                        S
+                    </button>
+                    <button id="btn-size-medium" onclick="setSpotSize('medium')" 
+                        class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-sky-500 text-slate-950 shadow" title="Medium Spotlight">
+                        M
+                    </button>
+                    <button id="btn-size-large" onclick="setSpotSize('large')" 
+                        class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white" title="Large Spotlight">
+                        L
+                    </button>
+                </div>
+
+                <!-- 3. Select Specific Letter Button -->
+                <button onclick="toggleLetterPicker()" 
+                    class="px-2.5 py-2 sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95"
+                    title="Choose a specific letter">
+                    <i class="fa-solid fa-table-cells"></i>
+                    <span class="hidden lg:inline">Select Letter</span>
+                </button>
+
+                <!-- 4. Pronunciation Sound Button (Web Speech API) -->
+                <button onclick="speakCurrentLetter()" 
+                    class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/50 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95"
+                    title="Listen to pronunciation">
+                    <i class="fa-solid fa-volume-high"></i>
+                    <span class="hidden sm:inline">Sound</span>
+                </button>
+
+                <!-- 5. Lights On / Off Toggle -->
+                <button id="btn-reveal" onclick="toggleLights()" 
+                    class="px-3 py-2 sm:px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95">
+                    <i id="icon-reveal" class="fa-solid fa-lightbulb"></i>
+                    <span id="text-reveal">Lights On</span>
+                </button>
+
+                <!-- 6. Next Letter Button -->
+                <button onclick="nextLetter()" 
+                    class="px-3.5 py-2 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition active:scale-95">
+                    <i class="fa-solid fa-shuffle"></i>
+                    <span>Next Letter</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインステージ：レンガにツタが絡まった洋風のビル -->
+    <main id="game-stage" class="relative flex-1 w-full h-full overflow-hidden cursor-none brick-wall">
+        <!-- レンガの目地テクスチャ層 -->
+        <div class="absolute inset-0 brick-mortar pointer-events-none"></div>
+
+        <!-- 洋風ビルの建築装飾（SVGで鮮明に描画） -->
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+            <defs>
+                <!-- レンガの陰影グラデーション -->
+                <linearGradient id="wallShadow" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#1a0905" stop-opacity="0.55"/>
+                    <stop offset="15%" stop-color="#1a0905" stop-opacity="0.05"/>
+                    <stop offset="85%" stop-color="#1a0905" stop-opacity="0.1"/>
+                    <stop offset="100%" stop-color="#0d0402" stop-opacity="0.7"/>
+                </linearGradient>
+
+                <!-- 石造りの装飾（コーニス・窓枠） -->
+                <linearGradient id="stoneGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#d6ccc2"/>
+                    <stop offset="50%" stop-color="#b5a89a"/>
+                    <stop offset="100%" stop-color="#8c7f72"/>
+                </linearGradient>
+
+                <!-- 窓ガラスの夜の反射＆ほのかな室内灯 -->
+                <linearGradient id="windowGlass" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#2c3e50"/>
+                    <stop offset="60%" stop-color="#1a2530"/>
+                    <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+
+                <radialGradient id="warmLamp" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fde68a" stop-opacity="0.65"/>
+                    <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.2"/>
+                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- ツタの葉グラデーション -->
+                <linearGradient id="ivyLeaf1" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#4d7c0f"/>
+                    <stop offset="100%" stop-color="#1a2e05"/>
+                </linearGradient>
+                <linearGradient id="ivyLeaf2" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#65a30d"/>
+                    <stop offset="100%" stop-color="#365314"/>
+                </linearGradient>
+
+                <!-- ツタの葉っぱシンボル -->
+                <g id="leaf-cluster">
+                    <path d="M0,0 C-12,-14 -28,-6 -22,8 C-16,18 -4,16 0,24 C4,16 16,18 22,8 C28,-6 12,-14 0,0 Z" fill="url(#ivyLeaf1)"/>
+                    <path d="M0,2 L0,18 M0,8 L-10,3 M0,10 L10,4" stroke="#84cc16" stroke-width="1" stroke-opacity="0.45" fill="none"/>
+                </g>
+                <g id="leaf-small">
+                    <path d="M0,0 C-8,-10 -18,-4 -14,5 C-10,12 -3,11 0,16 C3,11 10,12 14,5 C18,-4 8,-10 0,0 Z" fill="url(#ivyLeaf2)"/>
+                </g>
+            </defs>
+
+            <!-- 壁全体の陰影 -->
+            <rect width="1440" height="900" fill="url(#wallShadow)"/>
+
+            <!-- ビル上部の石造りコーニス（軒蛇腹） -->
+            <rect x="0" y="0" width="1440" height="36" fill="url(#stoneGrad)"/>
+            <rect x="0" y="36" width="1440" height="10" fill="#5c5248"/>
+            <!-- 歯飾り（デンティル） -->
+            <g fill="#a39688">
+                <rect x="30" y="36" width="24" height="14" rx="2"/>
+                <rect x="90" y="36" width="24" height="14" rx="2"/>
+                <rect x="150" y="36" width="24" height="14" rx="2"/>
+                <rect x="210" y="36" width="24" height="14" rx="2"/>
+                <rect x="270" y="36" width="24" height="14" rx="2"/>
+                <rect x="330" y="36" width="24" height="14" rx="2"/>
+                <rect x="390" y="36" width="24" height="14" rx="2"/>
+                <rect x="450" y="36" width="24" height="14" rx="2"/>
+                <rect x="510" y="36" width="24" height="14" rx="2"/>
+                <rect x="570" y="36" width="24" height="14" rx="2"/>
+                <rect x="630" y="36" width="24" height="14" rx="2"/>
+                <rect x="690" y="36" width="24" height="14" rx="2"/>
+                <rect x="750" y="36" width="24" height="14" rx="2"/>
+                <rect x="810" y="36" width="24" height="14" rx="2"/>
+                <rect x="870" y="36" width="24" height="14" rx="2"/>
+                <rect x="930" y="36" width="24" height="14" rx="2"/>
+                <rect x="990" y="36" width="24" height="14" rx="2"/>
+                <rect x="1050" y="36" width="24" height="14" rx="2"/>
+                <rect x="1110" y="36" width="24" height="14" rx="2"/>
+                <rect x="1170" y="36" width="24" height="14" rx="2"/>
+                <rect x="1230" y="36" width="24" height="14" rx="2"/>
+                <rect x="1290" y="36" width="24" height="14" rx="2"/>
+                <rect x="1350" y="36" width="24" height="14" rx="2"/>
+            </g>
+
+            <!-- 左右の石造りピラスター（付け柱） -->
+            <rect x="0" y="46" width="52" height="854" fill="url(#stoneGrad)" opacity="0.85"/>
+            <rect x="1388" y="46" width="52" height="854" fill="url(#stoneGrad)" opacity="0.85"/>
+
+            <!-- 洋風のアーチ窓（左・右） -->
+            <!-- 左の窓 -->
+            <g transform="translate(130, 150)">
+                <!-- 窓の石枠アーチ -->
+                <path d="M-14,260 L-14,90 A94,94 0 0,1 174,90 L174,260 Z" fill="url(#stoneGrad)"/>
+                <!-- 窓ガラス -->
+                <path d="M0,250 L0,90 A80,80 0 0,1 160,90 L160,250 Z" fill="url(#windowGlass)"/>
+                <!-- ほのかな暖色の室内灯 -->
+                <ellipse cx="80" cy="150" rx="65" ry="85" fill="url(#warmLamp)" class="window-warm"/>
+                <!-- 格子（桟） -->
+                <line x1="80" y1="10" x2="80" y2="250" stroke="#d6ccc2" stroke-width="6"/>
+                <line x1="0" y1="105" x2="160" y2="105" stroke="#d6ccc2" stroke-width="6"/>
+                <line x1="0" y1="180" x2="160" y2="180" stroke="#d6ccc2" stroke-width="6"/>
+                <!-- 窓台（ウィンドウシル） -->
+                <rect x="-24" y="250" width="208" height="22" rx="4" fill="url(#stoneGrad)"/>
+                <!-- フラワーボックスと小さな花 -->
+                <rect x="-10" y="226" width="180" height="24" rx="3" fill="#4a2511"/>
+                <circle cx="20" cy="222" r="8" fill="#15803d"/>
+                <circle cx="45" cy="220" r="10" fill="#166534"/>
+                <circle cx="75" cy="222" r="9" fill="#15803d"/>
+                <circle cx="110" cy="220" r="10" fill="#166534"/>
+                <circle cx="140" cy="222" r="8" fill="#15803d"/>
+                <circle cx="30" cy="217" r="4" fill="#f43f5e"/>
+                <circle cx="80" cy="216" r="4" fill="#fbbf24"/>
+                <circle cx="128" cy="217" r="4" fill="#f43f5e"/>
+            </g>
+
+            <!-- 右の窓 -->
+            <g transform="translate(1150, 150)">
+                <path d="M-14,260 L-14,90 A94,94 0 0,1 174,90 L174,260 Z" fill="url(#stoneGrad)"/>
+                <path d="M0,250 L0,90 A80,80 0 0,1 160,90 L160,250 Z" fill="url(#windowGlass)"/>
+                <ellipse cx="80" cy="160" rx="60" ry="80" fill="url(#warmLamp)" class="window-warm"/>
+                <line x1="80" y1="10" x2="80" y2="250" stroke="#d6ccc2" stroke-width="6"/>
+                <line x1="0" y1="105" x2="160" y2="105" stroke="#d6ccc2" stroke-width="6"/>
+                <line x1="0" y1="180" x2="160" y2="180" stroke="#d6ccc2" stroke-width="6"/>
+                <rect x="-24" y="250" width="208" height="22" rx="4" fill="url(#stoneGrad)"/>
+            </g>
+
+            <!-- 下部の腰壁モールディング -->
+            <rect x="0" y="790" width="1440" height="16" fill="url(#stoneGrad)"/>
+            <rect x="0" y="806" width="1440" height="94" fill="#473f38"/>
+
+            <!-- 壁に絡まる豊かなツタ（Ivy Vines） -->
+            <g class="ivy-sway">
+                <!-- 左上から垂れ下がる太いツタの蔓 -->
+                <path d="M40,40 Q120,180 85,350 T140,620 T95,820" stroke="#283618" stroke-width="7" fill="none" stroke-linecap="round"/>
+                <path d="M85,120 Q210,160 280,290 T340,480" stroke="#283618" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <path d="M220,40 Q260,150 230,270" stroke="#365314" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+                <!-- 右上から垂れ下がるツタの蔓 -->
+                <path d="M1390,40 Q1310,200 1350,390 T1280,680 T1330,850" stroke="#283618" stroke-width="7" fill="none" stroke-linecap="round"/>
+                <path d="M1340,140 Q1200,190 1130,330 T1060,520" stroke="#283618" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <path d="M1180,40 Q1140,140 1165,260" stroke="#365314" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+                <!-- 中央上部から少し垂れるツタ -->
+                <path d="M540,40 Q560,130 525,220" stroke="#365314" stroke-width="4" fill="none" stroke-linecap="round"/>
+                <path d="M890,40 Q865,140 905,240" stroke="#365314" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+                <!-- 葉っぱの配置（左側群） -->
+                <use href="#leaf-cluster" x="65" y="75" transform="rotate(-25 65 75)"/>
+                <use href="#leaf-cluster" x="95" y="130" transform="rotate(20 95 130)"/>
+                <use href="#leaf-small" x="145" y="145" transform="rotate(-40 145 145)"/>
+                <use href="#leaf-cluster" x="195" y="175" transform="rotate(35 195 175)"/>
+                <use href="#leaf-cluster" x="90" y="210" transform="rotate(-15 90 210)"/>
+                <use href="#leaf-small" x="240" y="230" transform="rotate(15 240 230)"/>
+                <use href="#leaf-cluster" x="85" y="295" transform="rotate(28 85 295)"/>
+                <use href="#leaf-cluster" x="285" y="305" transform="rotate(-30 285 305)"/>
+                <use href="#leaf-small" x="315" y="375" transform="rotate(25 315 375)"/>
+                <use href="#leaf-cluster" x="105" y="390" transform="rotate(-20 105 390)"/>
+                <use href="#leaf-small" x="335" y="450" transform="rotate(-15 335 450)"/>
+                <use href="#leaf-cluster" x="125" y="485" transform="rotate(18 125 485)"/>
+                <use href="#leaf-cluster" x="135" y="575" transform="rotate(-25 135 575)"/>
+                <use href="#leaf-small" x="115" y="665" transform="rotate(20 115 665)"/>
+                <use href="#leaf-cluster" x="100" y="745" transform="rotate(-10 100 745)"/>
+
+                <!-- 葉っぱの配置（右側群） -->
+                <use href="#leaf-cluster" x="1370" y="80" transform="rotate(25 1370 80)"/>
+                <use href="#leaf-cluster" x="1335" y="145" transform="rotate(-20 1335 145)"/>
+                <use href="#leaf-small" x="1275" y="165" transform="rotate(40 1275 165)"/>
+                <use href="#leaf-cluster" x="1215" y="195" transform="rotate(-35 1215 195)"/>
+                <use href="#leaf-cluster" x="1345" y="240" transform="rotate(15 1345 240)"/>
+                <use href="#leaf-small" x="1165" y="260" transform="rotate(-15 1165 260)"/>
+                <use href="#leaf-cluster" x="1350" y="330" transform="rotate(-28 1350 330)"/>
+                <use href="#leaf-cluster" x="1125" y="340" transform="rotate(30 1125 340)"/>
+                <use href="#leaf-small" x="1090" y="415" transform="rotate(-25 1090 415)"/>
+                <use href="#leaf-cluster" x="1325" y="435" transform="rotate(20 1325 435)"/>
+                <use href="#leaf-small" x="1065" y="495" transform="rotate(15 1065 495)"/>
+                <use href="#leaf-cluster" x="1300" y="535" transform="rotate(-18 1300 535)"/>
+                <use href="#leaf-cluster" x="1285" y="630" transform="rotate(25 1285 630)"/>
+                <use href="#leaf-small" x="1305" y="715" transform="rotate(-20 1305 715)"/>
+                <use href="#leaf-cluster" x="1320" y="780" transform="rotate(10 1320 780)"/>
+
+                <!-- 中央上部の葉っぱ -->
+                <use href="#leaf-small" x="545" y="85" transform="rotate(15 545 85)"/>
+                <use href="#leaf-cluster" x="540" y="145" transform="rotate(-20 540 145)"/>
+                <use href="#leaf-small" x="528" y="205" transform="rotate(10 528 205)"/>
+
+                <use href="#leaf-small" x="885" y="95" transform="rotate(-15 885 95)"/>
+                <use href="#leaf-cluster" x="890" y="160" transform="rotate(20 890 160)"/>
+                <use href="#leaf-small" x="902" y="225" transform="rotate(-10 902 225)"/>
+            </g>
+
+            <!-- 壁面のレンガの風合いを出すアクセントレンガ -->
+            <g fill="#592216" opacity="0.45">
+                <rect x="420" y="280" width="54" height="25" rx="2"/>
+                <rect x="680" y="410" width="54" height="25" rx="2"/>
+                <rect x="920" y="340" width="54" height="25" rx="2"/>
+                <rect x="510" y="620" width="54" height="25" rx="2"/>
+                <rect x="830" y="680" width="54" height="25" rx="2"/>
+            </g>
+        </svg>
+
+        <!-- 隠されたアルファベット文字（壁の真ん中〜ランダム位置に配置） -->
+        <div id="letter-container" 
+             class="absolute select-none pointer-events-none flex items-center justify-center"
+             style="left: 50%; top: 52%; transform: translate(-50%, -50%);">
+            <span id="target-letter" 
+                  class="alphabet-font hidden-letter font-bold leading-none"
+                  style="font-size: clamp(160px, 26vw, 290px);">
+                A
+            </span>
+        </div>
+
+        <!-- 暗闇オーバーレイ（懐中電灯の光で切り抜かれる） -->
+        <div id="darkness-overlay" class="absolute inset-0 z-10 pointer-events-none"></div>
+
+        <!-- 懐中電灯の光の輪郭ガイド（カーソル追従） -->
+        <div id="flashlight-ring" class="z-20"></div>
+
+        <!-- Floating Answer Card when Lights are On -->
+        <div id="answer-banner" 
+             class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-slate-900/90 backdrop-blur-md border-2 border-amber-400 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-4">
+            <div class="text-center">
+                <span class="text-xs text-amber-300 font-bold uppercase tracking-wider block">Answer</span>
+                <span id="answer-text" class="alphabet-font text-3xl sm:text-4xl font-bold text-white tracking-wider">A</span>
+            </div>
+            <button onclick="speakCurrentLetter()" 
+                    class="w-11 h-11 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg transition active:scale-90"
+                    title="Play Sound">
+                <i class="fa-solid fa-volume-high text-lg"></i>
+            </button>
+        </div>
+
+        <!-- Initial Hint Toast -->
+        <div id="hint-toast" 
+             class="absolute bottom-5 right-5 z-20 bg-slate-900/80 backdrop-blur border border-slate-700 px-4 py-2.5 rounded-xl text-xs sm:text-sm text-slate-200 pointer-events-none transition-opacity duration-500 flex items-center gap-2">
+            <i class="fa-solid fa-hand-pointer text-amber-400"></i>
+            <span>Move your pointer or finger to shine the flashlight!</span>
+        </div>
+    </main>
+
+    <!-- Select Letter Modal -->
+    <div id="letter-picker-modal" 
+         class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+         onclick="if(event.target === this) toggleLetterPicker()">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
+                <h2 class="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+                    <i class="fa-solid fa-font text-amber-400"></i>
+                    Select Letter
+                </h2>
+                <button onclick="toggleLetterPicker()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" title="Close">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <!-- Uppercase Grid -->
+            <div class="mb-4">
+                <p class="text-xs font-bold text-slate-400 mb-2">Uppercase (A-Z)</p>
+                <div id="picker-upper-grid" class="grid grid-cols-7 sm:grid-cols-9 gap-1.5"></div>
+            </div>
+
+            <!-- Lowercase Grid -->
+            <div>
+                <p class="text-xs font-bold text-slate-400 mb-2">Lowercase (a-z)</p>
+                <div id="picker-lower-grid" class="grid grid-cols-7 sm:grid-cols-9 gap-1.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Alphabet arrays
+        const UPPER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        const LOWER_LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+        // Spotlight size presets (Previous Medium is now Large; S is a tight narrow beam)
+        const SPOT_SIZES = {
+            small:  { radius: 48,  feather: 18 },
+            medium: { radius: 88,  feather: 30 },
+            large:  { radius: 135, feather: 45 }
+        };
+
+        // App state
+        let state = {
+            caseMode: 'upper',     // 'upper' | 'lower' | 'mix'
+            spotSize: 'medium',    // 'small' | 'medium' | 'large'
+            currentLetter: 'A',
+            isLightsOn: false,
+            hasMoved: false
+        };
+
+        // DOM要素参照
+        const stage = document.getElementById('game-stage');
+        const targetLetterEl = document.getElementById('target-letter');
+        const letterContainer = document.getElementById('letter-container');
+        const darknessOverlay = document.getElementById('darkness-overlay');
+        const flashlightRing = document.getElementById('flashlight-ring');
+        const answerBanner = document.getElementById('answer-banner');
+        const answerText = document.getElementById('answer-text');
+        const hintToast = document.getElementById('hint-toast');
+
+        // 初期化処理
+        window.addEventListener('DOMContentLoaded', () => {
+            buildLetterPickerGrids();
+            setSpotSize('medium');
+            nextLetter(true);
+            setupPointerEvents();
+        });
+
+        // 懐中電灯の位置更新（マウス＆タッチ両対応）
+        function updateFlashlightPosition(clientX, clientY) {
+            const rect = stage.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            document.documentElement.style.setProperty('--spot-x', `${x}px`);
+            document.documentElement.style.setProperty('--spot-y', `${y}px`);
+
+            if (!state.hasMoved) {
+                state.hasMoved = true;
+                setTimeout(() => {
+                    hintToast.style.opacity = '0';
+                }, 1500);
+            }
+        }
+
+        // 文字が隠れている座標から十分に離れた安全な初期位置へライトを移動させる
+        function moveSpotlightAwayFromLetter(letterPctX, letterPctY) {
+            const rect = stage.getBoundingClientRect();
+            const width = rect.width || window.innerWidth;
+            const height = rect.height || (window.innerHeight - 64);
+
+            const letterPxX = (letterPctX / 100) * width;
+            const letterPxY = (letterPctY / 100) * height;
+
+            const spotRadius = SPOT_SIZES[state.spotSize].radius;
+            const letterHalfSize = Math.min(Math.max(160, width * 0.26), 290) * 0.45;
+            const minSafeDistance = spotRadius + letterHalfSize + 40;
+
+            // ステージの四隅付近の候補ポイント
+            const marginX = Math.max(70, spotRadius * 0.8);
+            const marginY = Math.max(70, spotRadius * 0.8);
+            const candidates = [
+                { x: marginX, y: marginY },
+                { x: width - marginX, y: marginY },
+                { x: marginX, y: height - marginY },
+                { x: width - marginX, y: height - marginY }
+            ];
+
+            // 文字の中心から最も遠い隅を選択（必要に応じてさらに外側へオフセット）
+            let bestSpot = candidates[0];
+            let maxDist = -1;
+
+            for (const pt of candidates) {
+                const dist = Math.hypot(pt.x - letterPxX, pt.y - letterPxY);
+                if (dist > maxDist) {
+                    maxDist = dist;
+                    bestSpot = pt;
+                }
+            }
+
+            // 画面が非常に狭い場合でも文字と重ならないよう調整
+            if (maxDist < minSafeDistance) {
+                const angle = Math.atan2(bestSpot.y - letterPxY, bestSpot.x - letterPxX);
+                bestSpot = {
+                    x: Math.max(20, Math.min(width - 20, letterPxX + Math.cos(angle) * minSafeDistance)),
+                    y: Math.max(20, Math.min(height - 20, letterPxY + Math.sin(angle) * minSafeDistance))
+                };
+            }
+
+            document.documentElement.style.setProperty('--spot-x', `${Math.round(bestSpot.x)}px`);
+            document.documentElement.style.setProperty('--spot-y', `${Math.round(bestSpot.y)}px`);
+        }
+
+        // マウス・タッチイベント登録
+        function setupPointerEvents() {
+            // マウス移動
+            stage.addEventListener('mousemove', (e) => {
+                updateFlashlightPosition(e.clientX, e.clientY);
+            });
+
+            // タッチ開始・移動（電子黒板やiPad対応）
+            stage.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    updateFlashlightPosition(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            stage.addEventListener('touchmove', (e) => {
+                if (e.touches.length > 0) {
+                    updateFlashlightPosition(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+        }
+
+        // 大文字・小文字モード切り替え
+        function setCaseMode(mode) {
+            state.caseMode = mode;
+
+            // ボタンスタイル更新
+            const modes = ['upper', 'lower', 'mix'];
+            modes.forEach(m => {
+                const btn = document.getElementById(`btn-case-${m}`);
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1.5 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all bg-amber-500 text-slate-950 shadow';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white';
+                }
+            });
+
+            // 暗くしてから文字を切り替え、ライトを文字のない位置へ退避
+            runAfterDarkness(() => {
+                if (mode === 'upper') {
+                    setLetterDisplay(state.currentLetter.toUpperCase());
+                } else if (mode === 'lower') {
+                    setLetterDisplay(state.currentLetter.toLowerCase());
+                } else {
+                    pickAndPlaceRandomLetter(false);
+                    return;
+                }
+                const pos = randomizeLetterPosition(false);
+                moveSpotlightAwayFromLetter(pos.x, pos.y);
+            });
+        }
+
+        // スポットライトの大きさ切り替え（小・中・大）
+        function setSpotSize(sizeKey) {
+            state.spotSize = sizeKey;
+            const config = SPOT_SIZES[sizeKey];
+
+            document.documentElement.style.setProperty('--spot-radius', `${config.radius}px`);
+            document.documentElement.style.setProperty('--spot-feather', `${config.feather}px`);
+
+            // ボタンスタイル更新
+            ['small', 'medium', 'large'].forEach(s => {
+                const btn = document.getElementById(`btn-size-${s}`);
+                if (s === sizeKey) {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-sky-500 text-slate-950 shadow';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white';
+                }
+            });
+        }
+
+        // 1. まず確実に画面を真っ暗にし、描画完了後に次の文字更新を実行するヘルパー
+        function runAfterDarkness(callback) {
+            setLightsState(false);
+            // 次のアニメーションフレームで暗い画面がペイントされた後に文字と位置を変更する
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    callback();
+                });
+            });
+        }
+
+        // 次の文字をランダムに出題＆壁のランダムな位置へ配置
+        function nextLetter(isInitial = false) {
+            if (isInitial) {
+                setLightsState(false);
+                pickAndPlaceRandomLetter(true);
+                return;
+            }
+
+            // 「暗くする」→「次の文字を表示する」の順番を保証
+            runAfterDarkness(() => {
+                pickAndPlaceRandomLetter(false);
+            });
+        }
+
+        function pickAndPlaceRandomLetter(isInitial = false) {
+            let pool = UPPER_LETTERS;
+            if (state.caseMode === 'lower') {
+                pool = LOWER_LETTERS;
+            } else if (state.caseMode === 'mix') {
+                pool = [...UPPER_LETTERS, ...LOWER_LETTERS];
+            }
+
+            // 直前と同じ文字を避けてランダム選択
+            let candidate = pool[Math.floor(Math.random() * pool.length)];
+            if (pool.length > 1) {
+                while (candidate === state.currentLetter) {
+                    candidate = pool[Math.floor(Math.random() * pool.length)];
+                }
+            }
+
+            setLetterDisplay(candidate);
+            const pos = randomizeLetterPosition(isInitial);
+            moveSpotlightAwayFromLetter(pos.x, pos.y);
+        }
+
+        // 文字を画面にセット
+        function setLetterDisplay(letter) {
+            state.currentLetter = letter;
+            targetLetterEl.textContent = letter;
+            answerText.textContent = letter;
+        }
+
+        // レンガ壁の探しやすい範囲内で文字の配置位置をランダムに変更
+        function randomizeLetterPosition(isInitial = false) {
+            if (isInitial) {
+                letterContainer.style.left = '50%';
+                letterContainer.style.top = '52%';
+                return { x: 50, y: 52 };
+            }
+            // 画面端すぎて見切れないよう、横 24%〜76%、縦 28%〜74% の範囲に配置
+            const randomX = Math.floor(24 + Math.random() * 52);
+            const randomY = Math.floor(28 + Math.random() * 46);
+            letterContainer.style.left = `${randomX}%`;
+            letterContainer.style.top = `${randomY}%`;
+            return { x: randomX, y: randomY };
+        }
+
+        // 答えを見る（電気のON/OFF切り替え）
+        function toggleLights() {
+            setLightsState(!state.isLightsOn);
+            if (state.isLightsOn) {
+                speakCurrentLetter();
+            }
+        }
+
+        function setLightsState(turnOn) {
+            state.isLightsOn = turnOn;
+            const btnReveal = document.getElementById('btn-reveal');
+            const textReveal = document.getElementById('text-reveal');
+            const iconReveal = document.getElementById('icon-reveal');
+
+            if (turnOn) {
+                darknessOverlay.style.transition = 'opacity 0.45s ease';
+                darknessOverlay.classList.add('lights-on');
+                flashlightRing.style.opacity = '0';
+                targetLetterEl.classList.add('letter-revealed');
+                answerBanner.classList.remove('hidden');
+
+                btnReveal.className = 'px-3 py-2 sm:px-3.5 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-500 text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+                iconReveal.className = 'fa-solid fa-moon';
+                textReveal.textContent = 'Lights Off';
+            } else {
+                // 消灯・次の問題へ進む時はトランジションを無効化し、即座に暗闇を完全復元する
+                darknessOverlay.style.transition = 'none';
+                darknessOverlay.classList.remove('lights-on');
+                // ブラウザに即時再描画を強制し、次の文字が描画される前に暗闇を確定させる
+                void darknessOverlay.offsetWidth;
+
+                flashlightRing.style.opacity = '1';
+                targetLetterEl.classList.remove('letter-revealed');
+                answerBanner.classList.add('hidden');
+
+                btnReveal.className = 'px-3 py-2 sm:px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition active:scale-95';
+                iconReveal.className = 'fa-solid fa-lightbulb';
+                textReveal.textContent = 'Lights On';
+            }
+        }
+
+        // Web Speech API English pronunciation
+        function speakCurrentLetter() {
+            if (!('speechSynthesis' in window)) return;
+
+            window.speechSynthesis.cancel();
+            // 小文字 'a' などを確実にアルファベット名として読ませるため大文字表記で発音させる
+            const utter = new SpeechSynthesisUtterance(state.currentLetter.toUpperCase());
+            utter.lang = 'en-US';
+            utter.rate = 0.85; // 児童が聞き取りやすい少しゆっくりめの速度
+            utter.pitch = 1.05;
+            window.speechSynthesis.speak(utter);
+        }
+
+        // 文字直接選択モーダルの開閉
+        function toggleLetterPicker() {
+            const modal = document.getElementById('letter-picker-modal');
+            modal.classList.toggle('hidden');
+        }
+
+        // モーダル内のA-Z / a-zボタン生成
+        function buildLetterPickerGrids() {
+            const upperGrid = document.getElementById('picker-upper-grid');
+            const lowerGrid = document.getElementById('picker-lower-grid');
+
+            UPPER_LETTERS.forEach(ch => {
+                const btn = document.createElement('button');
+                btn.textContent = ch;
+                btn.className = 'alphabet-font py-2 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-bold text-lg transition';
+                btn.onclick = () => {
+                    toggleLetterPicker();
+                    runAfterDarkness(() => {
+                        setLetterDisplay(ch);
+                        const pos = randomizeLetterPosition();
+                        moveSpotlightAwayFromLetter(pos.x, pos.y);
+                    });
+                };
+                upperGrid.appendChild(btn);
+            });
+
+            LOWER_LETTERS.forEach(ch => {
+                const btn = document.createElement('button');
+                btn.textContent = ch;
+                btn.className = 'alphabet-font py-2 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-bold text-lg transition';
+                btn.onclick = () => {
+                    toggleLetterPicker();
+                    runAfterDarkness(() => {
+                        setLetterDisplay(ch);
+                        const pos = randomizeLetterPosition();
+                        moveSpotlightAwayFromLetter(pos.x, pos.y);
+                    });
+                };
+                lowerGrid.appendChild(btn);
+            });
+        }
+    </script>
+</body>
+</html>
