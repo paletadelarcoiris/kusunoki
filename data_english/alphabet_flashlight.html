@@ -6,10 +6,10 @@
     <title>Alphabet Flashlight</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Andika (小学校英語に適した単層 'a'・ストレートな 't' の書体) & Noto Sans JP -->
+    <!-- Google Fonts: Lexend & Andika (b/d・p/qの形状差やtのハネなど視認性に優れたユニバーサルデザイン書体) & Noto Sans JP -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Lexend:wght@600;700;800&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
@@ -29,10 +29,10 @@
             touch-action: none;
             background-color: #0b0f19;
         }
-
-        /* 小学校英語で標準的な字形（a, t, g, l など）を持つAndikaフォント */
+        /* ユニバーサルデザイン書体（tの下部がまっすぐで、b/d・p/qの形状差もはっきりしているLexend） */
         .alphabet-font {
-            font-family: 'Andika', sans-serif;
+            font-family: 'Lexend', 'Noto Sans JP', sans-serif;
+            font-variant-ligatures: none;
         }
 
         /* レンガ壁のリアルなCSSパターン */
@@ -80,14 +80,14 @@
             transform: translate(-50%, -50%) scale(1.12) !important;
         }
 
-        /* 暗闇オーバーレイ（懐中電灯のスポットライト切り抜き） */
+        /* 暗闇オーバーレイ（懐中電灯のスポットライト切り抜き：外側は完全な不透明の黒） */
         #darkness-overlay {
             background: radial-gradient(
                 circle var(--spot-radius) at var(--spot-x) var(--spot-y),
-                rgba(255, 244, 195, 0.08) 0%,
+                rgba(255, 244, 195, 0.06) 0%,
                 rgba(255, 235, 160, 0.14) calc(100% - var(--spot-feather)),
-                rgba(8, 12, 24, 0.95) calc(100% - 10px),
-                rgba(5, 8, 18, 0.985) 100%
+                rgba(0, 0, 0, 0.96) calc(100% - 8px),
+                #000000 100%
             );
             transition: none;
         }
@@ -435,10 +435,10 @@
         <!-- 隠されたアルファベット文字（壁の真ん中〜ランダム位置に配置） -->
         <div id="letter-container" 
              class="absolute select-none pointer-events-none flex items-center justify-center"
-             style="left: 50%; top: 52%; transform: translate(-50%, -50%);">
+             style="left: 50%; top: 47%; transform: translate(-50%, -50%);">
             <span id="target-letter" 
-                  class="alphabet-font hidden-letter font-bold leading-none"
-                  style="font-size: clamp(160px, 26vw, 290px);">
+                  class="alphabet-font hidden-letter font-bold leading-none block"
+                  style="font-size: 240px;">
                 A
             </span>
         </div>
@@ -535,9 +535,45 @@
         window.addEventListener('DOMContentLoaded', () => {
             buildLetterPickerGrids();
             setSpotSize('medium');
+            fitLetterFontSizeToStage();
             nextLetter(true);
             setupPointerEvents();
+
+            // Webフォント読み込み完了後にサイズと一問目の位置を再調整してはみ出しを防止
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => {
+                    fitLetterFontSizeToStage();
+                    const pos = randomizeLetterPosition(true);
+                    if (!state.hasMoved) {
+                        moveSpotlightAwayFromLetter(pos.x, pos.y);
+                    }
+                });
+            }
         });
+
+        // 画面リサイズ時にもサイズと位置を枠内に収まるよう補正
+        window.addEventListener('resize', () => {
+            fitLetterFontSizeToStage();
+            clampLetterInsideStage();
+        });
+
+        // ステージの実際の高さ・幅に合わせて、枠内に必ず収まる最大フォントサイズを自動設定
+        function fitLetterFontSizeToStage() {
+            const rect = stage.getBoundingClientRect();
+            const stageW = rect.width || window.innerWidth;
+            const stageH = rect.height || (window.innerHeight - 64);
+
+            // 上部の石枠(約8%)・下部の腰壁(約15%)・左右の石柱(約6%)を除いた有効レンガ領域
+            const usableW = stageW * 0.84;
+            const usableH = stageH * 0.74;
+
+            // 答え合わせ時の1.12倍拡大とフォント上下余白を考慮しても確実に収まる最大サイズ（有効領域の68%）
+            const maxByHeight = usableH * 0.68;
+            const maxByWidth = usableW * 0.68;
+            const optimalSize = Math.max(96, Math.min(maxByHeight, maxByWidth, 560));
+
+            targetLetterEl.style.fontSize = `${Math.floor(optimalSize)}px`;
+        }
 
         // 懐中電灯の位置更新（マウス＆タッチ両対応）
         function updateFlashlightPosition(clientX, clientY) {
@@ -566,7 +602,8 @@
             const letterPxY = (letterPctY / 100) * height;
 
             const spotRadius = SPOT_SIZES[state.spotSize].radius;
-            const letterHalfSize = Math.min(Math.max(160, width * 0.26), 290) * 0.45;
+            const letterRect = targetLetterEl.getBoundingClientRect();
+            const letterHalfSize = Math.max(letterRect.width, letterRect.height, Math.min(Math.max(220, width * 0.48), 520)) * 0.5;
             const minSafeDistance = spotRadius + letterHalfSize + 40;
 
             // ステージの四隅付近の候補ポイント
@@ -708,38 +745,85 @@
             }
 
             // 直前と同じ文字を避けてランダム選択
-            let candidate = pool[Math.floor(Math.random() * pool.length)];
+            let nextChar = pool[Math.floor(Math.random() * pool.length)];
             if (pool.length > 1) {
-                while (candidate === state.currentLetter) {
-                    candidate = pool[Math.floor(Math.random() * pool.length)];
+                while (nextChar === state.currentLetter) {
+                    nextChar = pool[Math.floor(Math.random() * pool.length)];
                 }
             }
 
-            setLetterDisplay(candidate);
+            setLetterDisplay(nextChar);
             const pos = randomizeLetterPosition(isInitial);
             moveSpotlightAwayFromLetter(pos.x, pos.y);
         }
 
-        // 文字を画面にセット
-        function setLetterDisplay(letter) {
-            state.currentLetter = letter;
-            targetLetterEl.textContent = letter;
-            answerText.textContent = letter;
+        function setLetterDisplay(char) {
+            state.currentLetter = char;
+            targetLetterEl.textContent = char;
+            answerText.textContent = char;
+            fitLetterFontSizeToStage();
         }
 
-        // レンガ壁の探しやすい範囲内で文字の配置位置をランダムに変更
+        // レンガ壁の探しやすい範囲内で文字の配置位置をランダムに変更（文字全体がステージ内に収まるよう計算）
         function randomizeLetterPosition(isInitial = false) {
+            const bounds = getSafeLetterBounds();
+
             if (isInitial) {
-                letterContainer.style.left = '50%';
-                letterContainer.style.top = '52%';
-                return { x: 50, y: 52 };
+                // 一問目は中央付近に配置しつつ、必ず安全枠内に収める
+                const initX = Math.max(bounds.minX, Math.min(bounds.maxX, 50));
+                const initY = Math.max(bounds.minY, Math.min(bounds.maxY, 47));
+                letterContainer.style.left = `${initX}%`;
+                letterContainer.style.top = `${initY}%`;
+                return { x: initX, y: initY };
             }
-            // 画面端すぎて見切れないよう、横 24%〜76%、縦 28%〜74% の範囲に配置
-            const randomX = Math.floor(24 + Math.random() * 52);
-            const randomY = Math.floor(28 + Math.random() * 46);
+
+            const randomX = Number((bounds.minX + Math.random() * Math.max(0, bounds.maxX - bounds.minX)).toFixed(1));
+            const randomY = Number((bounds.minY + Math.random() * Math.max(0, bounds.maxY - bounds.minY)).toFixed(1));
+
             letterContainer.style.left = `${randomX}%`;
             letterContainer.style.top = `${randomY}%`;
             return { x: randomX, y: randomY };
+        }
+
+        // 現在の文字サイズと画面サイズから、石枠の内側に完全に収まるX/Yのパーセント範囲を算出
+        function getSafeLetterBounds() {
+            const rect = stage.getBoundingClientRect();
+            const stageW = rect.width || window.innerWidth;
+            const stageH = rect.height || (window.innerHeight - 64);
+
+            // 実際の文字要素の描画サイズを取得（答え合わせ時の1.12倍拡大やフォント余白も考慮）
+            const letterRect = targetLetterEl.getBoundingClientRect();
+            const halfW = ((letterRect.width || 200) * 1.15) / 2;
+            const halfH = ((letterRect.height || 220) * 1.15) / 2;
+
+            // 上部の石造りコーニス(約8%)・下部の腰壁(約15%)・左右の石柱(約6%)の内側に確実に収める安全マージン
+            const topWallOffset = stageH * 0.08;
+            const bottomWallOffset = stageH * 0.15;
+            const sideWallOffset = stageW * 0.06;
+
+            const padLeft = Math.max(sideWallOffset + 16, halfW + 16);
+            const padRight = Math.max(sideWallOffset + 16, halfW + 16);
+            const padTop = Math.max(topWallOffset + 16, halfH + 16);
+            const padBottom = Math.max(bottomWallOffset + 16, halfH + 16);
+
+            const minX = padLeft + padRight >= stageW ? 50 : (padLeft / stageW) * 100;
+            const maxX = padLeft + padRight >= stageW ? 50 : 100 - (padRight / stageW) * 100;
+
+            const minY = padTop + padBottom >= stageH ? 47 : (padTop / stageH) * 100;
+            const maxY = padTop + padBottom >= stageH ? 47 : 100 - (padBottom / stageH) * 100;
+
+            return { minX, maxX, minY, maxY };
+        }
+
+        // 現在の座標が安全枠から出ていれば内側に押し戻す
+        function clampLetterInsideStage() {
+            const bounds = getSafeLetterBounds();
+            const curX = parseFloat(letterContainer.style.left) || 50;
+            const curY = parseFloat(letterContainer.style.top) || 47;
+            const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, curX));
+            const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, curY));
+            letterContainer.style.left = `${clampedX}%`;
+            letterContainer.style.top = `${clampedY}%`;
         }
 
         // 答えを見る（電気のON/OFF切り替え）
